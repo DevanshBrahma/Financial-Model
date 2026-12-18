@@ -1,12 +1,25 @@
 import numpy as np
 
+FEATURE_COLS = ["Close", "RSI", "MACD", "MACD_SIGNAL", "SMA_20", "SMA_50"]
+
 
 def add_rsi(df, period: int = 14):
     delta = df["Close"].diff()
-    gain = (delta.where(delta > 0, 0)).rolling(window=period).mean()
-    loss = (-delta.where(delta < 0, 0)).rolling(window=period).mean()
-    rs = gain / loss
-    df["RSI"] = 100 - (100 / (1 + rs))
+    gain = delta.clip(lower=0)
+    loss = -delta.clip(upper=0)
+
+    # Wilder's exponential smoothing (standard RSI)
+    avg_gain = gain.ewm(alpha=1 / period, min_periods=period, adjust=False).mean()
+    avg_loss = loss.ewm(alpha=1 / period, min_periods=period, adjust=False).mean()
+
+    rs = avg_gain / avg_loss.replace(0, np.nan)
+    rsi = 100 - (100 / (1 + rs))
+
+    # Handle flat/monotonic windows where avg_loss == 0
+    rsi = rsi.where(avg_loss != 0, np.where(avg_gain == 0, 50.0, 100.0))
+    rsi = rsi.where(avg_gain.notna() & avg_loss.notna(), np.nan)
+
+    df["RSI"] = rsi
     return df
 
 
@@ -25,8 +38,10 @@ def add_moving_averages(df, windows=(20, 50)):
 
 
 def add_indicators(df):
+    df = df.copy()
     df = add_rsi(df)
     df = add_macd(df)
     df = add_moving_averages(df)
     df = df.dropna()
     return df
+
