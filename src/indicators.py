@@ -37,11 +37,19 @@ def add_moving_averages(df, windows=(20, 50)):
     return df
 
 
+def add_log_return(df):
+    # Log return from the previous close to today's close.
+    # The first row has no previous close, so it becomes NaN and is dropped below.
+    df["Log_Return"] = np.log(df["Close"]).diff()
+    return df
+
+
 def add_indicators(df):
     df = df.copy()
     df = add_rsi(df)
     df = add_macd(df)
     df = add_moving_averages(df)
+    df = add_log_return(df)
     df = df.dropna()
     return df
 

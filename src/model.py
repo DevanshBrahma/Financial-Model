@@ -1,13 +1,39 @@
 import numpy as np
-from sklearn.preprocessing import MinMaxScaler
+from sklearn.preprocessing import MinMaxScaler, StandardScaler
 
 try:
+    from .config import (
+        BATCH_SIZE,
+        DROPOUT,
+        EARLY_STOPPING_PATIENCE,
+        EPOCHS,
+        LSTM_UNITS,
+        SEQ_LENGTH,
+        TRAIN_RATIO,
+        VALIDATION_SPLIT,
+    )
     from .indicators import FEATURE_COLS
 except ImportError:
+    from config import (
+        BATCH_SIZE,
+        DROPOUT,
+        EARLY_STOPPING_PATIENCE,
+        EPOCHS,
+        LSTM_UNITS,
+        SEQ_LENGTH,
+        TRAIN_RATIO,
+        VALIDATION_SPLIT,
+    )
     from indicators import FEATURE_COLS
 
 
-def create_sequences(features: np.ndarray, target: np.ndarray, seq_length: int = 60):
+def create_sequences(features: np.ndarray, target: np.ndarray, seq_length: int = SEQ_LENGTH):
+    """Pair each window of `seq_length` past rows with the target on the next row.
+
+    Row i of `target` is the return from day i-1 to day i. The window
+    features[i-seq_length : i] ends on day i-1, so the input only uses
+    information available before the day being predicted.
+    """
     X, y = [], []
     for i in range(seq_length, len(features)):
         X.append(features[i - seq_length : i])
@@ -18,13 +44,13 @@ def create_sequences(features: np.ndarray, target: np.ndarray, seq_length: int =
 def prepare_train_test_data(
     df,
     feature_cols=None,
-    seq_length: int = 60,
-    train_ratio: float = 0.8,
+    seq_length: int = SEQ_LENGTH,
+    train_ratio: float = TRAIN_RATIO,
 ):
     if feature_cols is None:
         feature_cols = [c for c in FEATURE_COLS if c in df.columns]
-    if "Close" not in df.columns:
-        raise ValueError("DataFrame must contain a 'Close' column.")
+    if "Log_Return" not in df.columns:
+        raise ValueError("DataFrame must contain a 'Log_Return' column (run add_indicators first).")
     if not feature_cols:
         raise ValueError("No valid feature columns found in DataFrame.")
     if not (0.0 < train_ratio < 1.0):
@@ -40,11 +66,12 @@ def prepare_train_test_data(
         raise ValueError("Not enough rows left for the out-of-sample test split.")
 
     raw_features = df[feature_cols].values.astype(np.float64)
-    raw_target = df[["Close"]].values.astype(np.float64)
+    raw_target = df[["Log_Return"]].values.astype(np.float64)
 
-    # Fit scalers strictly on the training split to prevent data leakage
+    # Fit scalers strictly on the training split to prevent data leakage.
+    # Returns are centred near zero, so standardising suits them better than min-max.
     feature_scaler = MinMaxScaler()
-    target_scaler = MinMaxScaler()
+    target_scaler = StandardScaler()
     feature_scaler.fit(raw_features[:split_idx])
     target_scaler.fit(raw_target[:split_idx])
 
@@ -63,12 +90,19 @@ def prepare_train_test_data(
 def train_lstm_and_predict(
     df,
     feature_cols=None,
-    seq_length: int = 60,
-    train_ratio: float = 0.8,
-    epochs: int = 25,
-    batch_size: int = 32,
+    seq_length: int = SEQ_LENGTH,
+    train_ratio: float = TRAIN_RATIO,
+    epochs: int = EPOCHS,
+    batch_size: int = BATCH_SIZE,
     seed: int = 42,
 ):
+    """Train on the training split and predict next-day log returns out of sample.
+
+    Returns the out-of-sample rows with three extra columns:
+    - Prev_Close: the previous day's close (the base for each forecast)
+    - Predicted_Return: the forecast next-day log return
+    - Predicted_Close: Prev_Close * exp(Predicted_Return), the implied price
+    """
     import tensorflow as tf
     from tensorflow.keras.callbacks import EarlyStopping
     from tensorflow.keras.layers import LSTM, Dense, Dropout, Input
@@ -88,10 +122,10 @@ def train_lstm_and_predict(
     model = Sequential(
         [
             Input(shape=(seq_length, n_features)),
-            LSTM(50, return_sequences=True),
-            Dropout(0.2),
-            LSTM(50),
-            Dropout(0.2),
+            LSTM(LSTM_UNITS, return_sequences=True),
+            Dropout(DROPOUT),
+            LSTM(LSTM_UNITS),
+            Dropout(DROPOUT),
             Dense(1),
         ]
     )
@@ -102,9 +136,13 @@ def train_lstm_and_predict(
     fit_kwargs = {"epochs": epochs, "batch_size": batch_size, "verbose": 0}
     if len(X_train) >= 20:
         callbacks.append(
-            EarlyStopping(monitor="val_loss", patience=5, restore_best_weights=True)
+            EarlyStopping(
+                monitor="val_loss",
+                patience=EARLY_STOPPING_PATIENCE,
+                restore_best_weights=True,
+            )
         )
-        fit_kwargs["validation_split"] = 0.1
+        fit_kwargs["validation_split"] = VALIDATION_SPLIT
         fit_kwargs["callbacks"] = callbacks
 
     model.fit(X_train, y_train, **fit_kwargs)
@@ -114,7 +152,7 @@ def train_lstm_and_predict(
 
     out = df.iloc[split_idx:].copy()
     out["Prev_Close"] = df["Close"].shift(1).iloc[split_idx:]
-    out["Predicted_Close"] = preds
+    out["Predicted_Return"] = preds
+    out["Predicted_Close"] = out["Prev_Close"] * np.exp(preds)
 
     return out, preds
-
