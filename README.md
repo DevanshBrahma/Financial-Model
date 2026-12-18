@@ -2,15 +2,15 @@
 
 **Question:** Can an LSTM trained on past prices and technical indicators forecast the next trading day's log return better than simple baselines?
 
-**Short answer (13 US large-cap stocks, 2023–2024 test period):** Not in this experiment. The LSTM beat the training-mean baseline on RMSE for 1 of 13 stocks, beat "always up" on directional accuracy for 2 of 13, and beat buy and hold on return for 3 of 13. The code, tests, and evaluation are the main output of this project.
+**Short answer (13 US large-cap stocks, walk-forward over 2021–2024):** Not in this experiment. Across 52 ticker-year tests, the LSTM's directional accuracy averaged 50.0%, which is coin-flip territory. It beat "always up" in 13 of 52 tests and beat buy and hold on return in 15 of 52. Its RMSE was slightly worse than predicting the training-mean return on average. The code, tests, and evaluation are the main output of this project.
 
 ## Data
 - **Source:** daily OHLCV from Yahoo Finance via `yfinance` (auto-adjusted prices, so dividends and splits are included).
 - **Tickers:** AAPL, MSFT, GOOGL, AMZN, NVDA (technology); JPM, BAC (banks); XOM, CVX (energy); JNJ, KO, PG, WMT (health, staples, retail).
 - **Range:** 2018-01-01 to 2024-12-31. AAPL has 1,760 trading days downloaded and 1,711 after indicator warm-up (the 50-day moving average needs 49 days of history).
 - **Split (chronological, no shuffling), same dates for every ticker:**
-  - Train: the first 80% of usable days (AAPL: 1,368 days, 2018-03-14 to 2023-08-18)
-  - Test (out-of-sample): the last 20% (AAPL: 343 days, 2023-08-21 to 2024-12-30)
+  - Main run: train on the first 80% of usable days (AAPL: 1,368 days, 2018-03-14 to 2023-08-18), test on the last 20% (AAPL: 343 days, 2023-08-21 to 2024-12-30)
+  - Walk-forward run: for each test year 2021–2024, train on all earlier days (for example, 2021 uses 2018 to 2020), then test on that year
 
 ## Approach
 1. **Features (per day):** Close, Wilder's RSI (14), MACD and MACD signal, SMA 20, SMA 50.
@@ -25,7 +25,29 @@
    - *Training mean return:* forecast every day as the average return over the training split.
 8. **Trading check:** a long/short strategy (long if the forecast is above the previous close, short otherwise) with 5 bps cost per unit of position change, compared with buy and hold.
 
+## Walk-forward results (4 test years, 13 tickers)
+
+For each test year, the model is trained only on earlier data (an expanding window), then tested on that year (about 250 trading days). This gives 52 out-of-sample ticker-year tests.
+
+Run with `python src/walk_forward.py`. Full table: [`outputs/walk_forward_results.csv`](outputs/walk_forward_results.csv).
+
+| Test year | Tests | LSTM RMSE below train-mean | LSTM DA above always-up | LSTM ROI above buy & hold | Median LSTM DA | Median always-up |
+|---|---|---|---|---|---|---|
+| 2021 | 13 | 3 | 1 | 2 | 49.2% | 53.6% |
+| 2022 | 13 | 4 | 7 | 7 | 48.9% | 48.6% |
+| 2023 | 13 | 6 | 4 | 5 | 50.4% | 54.4% |
+| 2024 | 13 | 7 | 1 | 1 | 51.5% | 55.0% |
+| **All** | **52** | **20 (38%)** | **13 (25%)** | **15 (29%)** | **50.0%** | **53.3%** |
+
+What these counts mean (one-sided binomial test against a 50/50 chance):
+- **Directional accuracy:** the LSTM beat always-up in 13 of 52 tests (p ≈ 0.0002 that it's this low by chance). On average its up/down calls were right 50.0% of the time, against 52.8% for always-up. It doesn't show skill at predicting direction.
+- **RMSE:** 20 of 52 beat the training-mean forecast (p ≈ 0.06). The LSTM is slightly worse on average (0.01652 vs 0.01636).
+- **Return vs buy and hold:** 15 of 52 (p ≈ 0.002). The strategy underperforms buy and hold in most ticker-years.
+- **Why always-up wins most years:** the stocks rose in most test years (median share of up days 53–55%), and an always-up rule captures that. A model that mostly predicts "up" does similarly. In 2022, a down year, the LSTM's "down" calls helped it beat always-up in 7 of 13 tests. That result reflects the market's direction in that year, not forecasting skill.
+
 ## Results across 13 tickers (out-of-sample 2023-08-21 to 2024-12-30, 343 days each)
+
+This is the single-window comparison from earlier. The walk-forward results above are the more reliable test.
 
 | Ticker | Up-day share | LSTM RMSE | Training-mean RMSE | LSTM directional acc. | LSTM predicts "up" | LSTM ROI | Buy & hold ROI |
 |---|---|---|---|---|---|---|---|
@@ -84,8 +106,9 @@ src/
   backtest.py      long/short backtest with transaction costs
   metrics.py       ROI, Sharpe, max drawdown
   plotting.py      saves charts to outputs/ (single-ticker runs)
-  main.py          runs the pipeline for one or more tickers
-tests/             pytest tests for indicators, model split, and evaluation
+  main.py          runs the pipeline for one or more tickers (fixed split)
+  walk_forward.py  one test year at a time, each trained on earlier data only
+tests/             pytest tests for indicators, model split, evaluation, and walk-forward folds
 ```
 
 ## How to run
@@ -107,6 +130,10 @@ python src/main.py --tickers AAPL
 # Custom tickers and dates
 python src/main.py --tickers MSFT GOOGL --start 2015-01-01 --end 2024-12-31
 
+# Walk-forward evaluation: one model per test year, trained on earlier data only
+# (about 40 minutes for 13 tickers)
+python src/walk_forward.py
+
 # 4) Run the tests
 python -m pytest
 ```
@@ -116,7 +143,8 @@ Outputs written to `outputs/`:
 - Single-ticker runs: `forecast_results.csv`, `price_predictions.png`, `strategy_equity_curve.png`, `strategy_drawdown.png`.
 
 ## Limitations
-- **One test window for all tickers.** Every ticker uses the same 2023–2024 test period, so the results don't cover other market regimes. Walk-forward evaluation over many years is the next step.
+- **Four test years.** Walk-forward covers 2021–2024. It doesn't include earlier years or crash periods such as 2020, so the results don't cover every market regime.
+- **Tests aren't independent.** Ticker-years overlap in time (stocks move together, and each year's training data includes earlier test years), so the p-values are approximate.
 - **Small test set.** 343 days is about 1.4 years, so directional accuracy is noisy.
 - **Large-cap US stocks only.** The 13 tickers are all large caps, so the results don't tell us about smaller stocks, other markets, or other asset classes.
 - **No transaction-level detail.** The backtest assumes fills at the close, with no slippage or market impact. The 5 bps cost is an assumption.

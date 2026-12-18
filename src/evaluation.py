@@ -44,8 +44,13 @@ def up_day_share(actual) -> float:
     return float(np.mean(actual > 0))
 
 
-def baseline_return_forecasts(df: pd.DataFrame, split_idx: int, ma_window: int = BASELINE_MA_WINDOW) -> dict:
-    """Next-day return forecasts for the out-of-sample rows, df.iloc[split_idx:].
+def baseline_return_forecasts(
+    df: pd.DataFrame,
+    split_idx: int,
+    ma_window: int = BASELINE_MA_WINDOW,
+    test_end: int = None,
+) -> dict:
+    """Next-day return forecasts for the out-of-sample rows, df.iloc[split_idx:test_end].
 
     - "Yesterday's return": forecast today's return to be yesterday's return.
     - "Moving average": forecast tomorrow's close to be the average of the
@@ -63,7 +68,7 @@ def baseline_return_forecasts(df: pd.DataFrame, split_idx: int, ma_window: int =
         f"Moving average ({ma_window}d)": np.log(ma.shift(1) / close.shift(1)),
         "Training mean return": pd.Series(train_mean, index=df.index),
     }
-    return {name: series.iloc[split_idx:].values for name, series in forecasts.items()}
+    return {name: series.iloc[split_idx:test_end].values for name, series in forecasts.items()}
 
 
 def summarize_runs(runs: list) -> dict:

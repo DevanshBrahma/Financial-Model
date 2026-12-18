@@ -46,7 +46,15 @@ def prepare_train_test_data(
     feature_cols=None,
     seq_length: int = SEQ_LENGTH,
     train_ratio: float = TRAIN_RATIO,
+    split_idx: int = None,
+    test_end: int = None,
 ):
+    """Build train and test sequences.
+
+    By default the split is `train_ratio` of the rows. `split_idx` overrides it,
+    and `test_end` ends the test window early (used by walk-forward testing).
+    Scalers are fit on rows before `split_idx` only.
+    """
     if feature_cols is None:
         feature_cols = [c for c in FEATURE_COLS if c in df.columns]
     if "Log_Return" not in df.columns:
@@ -56,13 +64,16 @@ def prepare_train_test_data(
     if not (0.0 < train_ratio < 1.0):
         raise ValueError(f"train_ratio must be between 0 and 1, got {train_ratio}.")
 
-    split_idx = int(len(df) * train_ratio)
+    if split_idx is None:
+        split_idx = int(len(df) * train_ratio)
+    if test_end is None:
+        test_end = len(df)
     if split_idx <= seq_length:
         raise ValueError(
             f"Not enough training rows ({split_idx}) for seq_length={seq_length}. "
             "Expand the date range or reduce seq_length."
         )
-    if split_idx >= len(df):
+    if split_idx >= test_end or test_end > len(df):
         raise ValueError("Not enough rows left for the out-of-sample test split.")
 
     raw_features = df[feature_cols].values.astype(np.float64)
@@ -80,9 +91,10 @@ def prepare_train_test_data(
 
     X_all, y_all = create_sequences(scaled_features, scaled_target, seq_length)
     train_end = split_idx - seq_length
+    test_stop = test_end - seq_length  # sequence index for the last test row, exclusive
 
     X_train, y_train = X_all[:train_end], y_all[:train_end]
-    X_test, y_test = X_all[train_end:], y_all[train_end:]
+    X_test, y_test = X_all[train_end:test_stop], y_all[train_end:test_stop]
 
     return X_train, y_train, X_test, y_test, target_scaler, split_idx
 
@@ -95,6 +107,8 @@ def train_lstm_and_predict(
     epochs: int = EPOCHS,
     batch_size: int = BATCH_SIZE,
     seed: int = 42,
+    split_idx: int = None,
+    test_end: int = None,
 ):
     """Train on the training split and predict next-day log returns out of sample.
 
@@ -118,7 +132,11 @@ def train_lstm_and_predict(
         feature_cols=feature_cols,
         seq_length=seq_length,
         train_ratio=train_ratio,
+        split_idx=split_idx,
+        test_end=test_end,
     )
+    if test_end is None:
+        test_end = len(df)
 
     n_features = X_train.shape[2]
     model = Sequential(
@@ -152,8 +170,8 @@ def train_lstm_and_predict(
     preds = model.predict(X_test, verbose=0)
     preds = target_scaler.inverse_transform(preds).ravel()
 
-    out = df.iloc[split_idx:].copy()
-    out["Prev_Close"] = df["Close"].shift(1).iloc[split_idx:]
+    out = df.iloc[split_idx:test_end].copy()
+    out["Prev_Close"] = df["Close"].shift(1).iloc[split_idx:test_end]
     out["Predicted_Return"] = preds
     out["Predicted_Close"] = out["Prev_Close"] * np.exp(preds)
 

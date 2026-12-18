@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-12-18 — Walk-forward evaluation
+
+### Added
+- `src/walk_forward.py`: for each test year (2021–2024), trains only on earlier data and tests on that year, for 13 tickers. Output: `outputs/walk_forward_results.csv`, with per-year counts printed.
+- `split_idx` and `test_end` options in `prepare_train_test_data`, `train_lstm_and_predict`, and `baseline_return_forecasts`, so the test window can be any slice of the data.
+- Tests for year-fold boundaries, test-window length, and training data that doesn't depend on the test window's end (15 → 19 tests).
+
+### Results (52 ticker-year tests)
+- LSTM directional accuracy averaged 50.0%, against 52.8% for always-up. It beat always-up in 13 of 52 tests (one-sided binomial p ≈ 0.0002).
+- LSTM RMSE beat the training-mean baseline in 20 of 52 tests (p ≈ 0.06), and was slightly worse on average.
+- LSTM ROI beat buy and hold in 15 of 52 tests (p ≈ 0.002).
+
 ## 2026-12-18 — Multi-ticker evaluation and reproducible runs
 
 ### Added
