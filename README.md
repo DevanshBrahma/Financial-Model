@@ -38,6 +38,8 @@ You can also invoke it as a module: `python -m src.main`.
 - `outputs/strategy_equity_curve.png`
 - `outputs/strategy_drawdown.png`
 
+See [CHANGELOG.md](CHANGELOG.md) for a summary of recent fixes and changes.
+
 ---
 
 **Disclaimer:** This project is for educational purposes only and not financial advice.
