@@ -1,7 +1,7 @@
-numpy>=1.24
-pandas>=2.0
-matplotlib>=3.7
-scikit-learn>=1.3
-tensorflow>=2.16
-yfinance>=0.2.50
-
+# Versions tested on Python 3.13. Each line allows minor and patch updates within one major version.
+numpy>=2.5,<3
+pandas>=3.0,<4
+matplotlib>=3.11,<4
+scikit-learn>=1.10,<2
+tensorflow>=2.22,<3
+yfinance>=1.9,<2
