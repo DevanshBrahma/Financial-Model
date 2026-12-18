@@ -1,5 +1,24 @@
 # Changelog
 
+## 2026-12-18 — Methodology: return target, baselines, honest evaluation
+
+### Changed
+- **Forecast target (`src/model.py`, `src/indicators.py`):** the LSTM now predicts next-day log return instead of the price level. The implied price is `Prev_Close * exp(predicted return)`, so the backtest is unchanged.
+- **Scaling (`src/model.py`):** the return target uses `StandardScaler`, fit on the training split only.
+- **Runs (`src/main.py`):** the LSTM is trained once per seed (`--seeds`, default 42, 43, 44) and reported as mean ± std.
+- **Requirements:** each dependency is pinned to the version tested (with an upper major bound). pytest moved to `requirements-dev.txt`.
+- **README:** rewritten around one question, the data, the split, baselines, measured results, and limitations.
+
+### Added
+- `src/config.py`: pipeline defaults in one place.
+- `src/evaluation.py`: RMSE, MAE, directional accuracy, predicted-up share, and three baselines (yesterday's return, 20-day moving average, training mean return). Every baseline uses only data available before the day it forecasts.
+- `outputs/forecast_results.csv` with the forecast comparison.
+- pytest suite (15 tests): RSI and indicator no-lookahead, log-return definition, target alignment, no test-period leakage into training, baseline timing, and metric definitions.
+
+### Results (AAPL, 2018–2024; test 2023-08-21 to 2024-12-30, 343 days)
+- The LSTM does not beat the training-mean baseline on RMSE (0.01365 vs 0.01362) and does not beat always-up on directional accuracy (54.1% vs 57.1%). It predicts "up" on 86% of days.
+- Long/short trading return is 20.6% (± 17.6) vs 45.4% for buy and hold.
+
 ## 2026-12-18 — Bug fixes & methodology improvements (`2b92cf2`)
 
 ### Fixed

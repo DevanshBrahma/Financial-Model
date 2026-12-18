@@ -50,14 +50,18 @@ def baseline_return_forecasts(df: pd.DataFrame, split_idx: int, ma_window: int =
     - "Yesterday's return": forecast today's return to be yesterday's return.
     - "Moving average": forecast tomorrow's close to be the average of the
       last `ma_window` closes, then convert that to a log return from today's close.
+    - "Training mean return": forecast every day as the average log return
+      over the training split only. Its sign is a constant "up" or "down" call.
     """
     close = df["Close"]
     log_return = np.log(close).diff()
     ma = close.rolling(window=ma_window).mean()
+    train_mean = log_return.iloc[:split_idx].mean()
 
     forecasts = {
         "Yesterday's return": log_return.shift(1),
         f"Moving average ({ma_window}d)": np.log(ma.shift(1) / close.shift(1)),
+        "Training mean return": pd.Series(train_mean, index=df.index),
     }
     return {name: series.iloc[split_idx:].values for name, series in forecasts.items()}
 

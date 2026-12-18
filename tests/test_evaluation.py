@@ -57,6 +57,22 @@ def test_baselines_use_only_past_data():
     assert base2["Moving average (5d)"][0] == pytest.approx(moving_avg[0])
 
 
+def test_training_mean_baseline_ignores_test_period():
+    rng = np.random.default_rng(5)
+    close = pd.Series(100 * np.exp(np.cumsum(rng.normal(0.001, 0.01, 80))))
+    df = pd.DataFrame({"Close": close})
+    split = 50
+
+    base = baseline_return_forecasts(df, split, ma_window=5)
+    expected = np.log(close).diff().iloc[1:split].mean()
+    assert np.allclose(base["Training mean return"], expected)
+
+    altered = df.copy()
+    altered.iloc[50:, 0] *= 10.0
+    base2 = baseline_return_forecasts(altered, split, ma_window=5)
+    assert np.allclose(base2["Training mean return"], base["Training mean return"])
+
+
 def test_summarize_runs_mean_and_std():
     summary = summarize_runs([{"RMSE": 1.0}, {"RMSE": 3.0}])
     mean, std = summary["RMSE"]
