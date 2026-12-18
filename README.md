@@ -1,16 +1,16 @@
 # Next-Day Return Forecasting with an LSTM
 
-**Question:** Can an LSTM trained on past prices and technical indicators forecast the next trading day's log return for AAPL better than simple baselines?
+**Question:** Can an LSTM trained on past prices and technical indicators forecast the next trading day's log return better than simple baselines?
 
-**Short answer (2018–2024 data):** Not in this experiment. The LSTM roughly matches a constant "average return" forecast, predicts direction no better than always saying "up," and earns less than buy and hold. The code, tests, and evaluation are the main output of this project.
+**Short answer (13 US large-cap stocks, 2023–2024 test period):** Not in this experiment. The LSTM beat the training-mean baseline on RMSE for 1 of 13 stocks, beat "always up" on directional accuracy for 2 of 13, and beat buy and hold on return for 3 of 13. The code, tests, and evaluation are the main output of this project.
 
 ## Data
 - **Source:** daily OHLCV from Yahoo Finance via `yfinance` (auto-adjusted prices, so dividends and splits are included).
-- **Ticker and range:** AAPL, 2018-01-01 to 2024-12-31.
-- **Size:** 1,760 trading days downloaded; 1,711 remain after indicator warm-up (the 50-day moving average needs 49 days of history).
-- **Split (chronological, no shuffling):**
-  - Train: 1,368 days, 2018-03-14 to 2023-08-18
-  - Test (out-of-sample): 343 days, 2023-08-21 to 2024-12-30
+- **Tickers:** AAPL, MSFT, GOOGL, AMZN, NVDA (technology); JPM, BAC (banks); XOM, CVX (energy); JNJ, KO, PG, WMT (health, staples, retail).
+- **Range:** 2018-01-01 to 2024-12-31. AAPL has 1,760 trading days downloaded and 1,711 after indicator warm-up (the 50-day moving average needs 49 days of history).
+- **Split (chronological, no shuffling), same dates for every ticker:**
+  - Train: the first 80% of usable days (AAPL: 1,368 days, 2018-03-14 to 2023-08-18)
+  - Test (out-of-sample): the last 20% (AAPL: 343 days, 2023-08-21 to 2024-12-30)
 
 ## Approach
 1. **Features (per day):** Close, Wilder's RSI (14), MACD and MACD signal, SMA 20, SMA 50.
@@ -18,54 +18,73 @@
 3. **Input window:** the previous 60 days of features. The window for day `t` ends on day `t-1`, so the model never sees the day it predicts.
 4. **Model:** two LSTM layers (50 units each, dropout 0.2), Adam, MSE loss, early stopping on the last 10% of the training split. Trained for up to 25 epochs.
 5. **Scaling:** features with `MinMaxScaler`, target with `StandardScaler`. Both are fit on the training split only.
-6. **Seeds:** trained three times (seeds 42, 43, 44) and reported as mean ± std.
+6. **Seeds and determinism:** trained three times per ticker (seeds 42, 43, 44) and reported as mean ± std. TensorFlow's deterministic-ops mode is on, so repeated runs give identical numbers.
 7. **Baselines**, each using only data available before the day it forecasts:
    - *Yesterday's return:* forecast today's return as yesterday's return.
    - *Moving average (20d):* forecast tomorrow's close as the 20-day average, then convert to a log return.
    - *Training mean return:* forecast every day as the average return over the training split.
 8. **Trading check:** a long/short strategy (long if the forecast is above the previous close, short otherwise) with 5 bps cost per unit of position change, compared with buy and hold.
 
-## Results (out-of-sample, 343 days)
+## Results across 13 tickers (out-of-sample 2023-08-21 to 2024-12-30, 343 days each)
 
-Forecast quality. The share of up days in the test period is **57.1%**, so always predicting "up" scores 57.1% directional accuracy.
+| Ticker | Up-day share | LSTM RMSE | Training-mean RMSE | LSTM directional acc. | LSTM predicts "up" | LSTM ROI | Buy & hold ROI |
+|---|---|---|---|---|---|---|---|
+| AAPL | 57.1% | 0.01365 | 0.01362 | 53.9% | 89.6% | 29.4% | 45.4% |
+| MSFT | 56.3% | 0.01264 | 0.01263 | 56.6% | 93.3% | 40.6% | 35.5% |
+| GOOGL | 58.6% | 0.01753 | 0.01750 | 50.7% | 46.5% | 17.5% | 50.6% |
+| AMZN | 53.1% | 0.01798 | 0.01791 | 49.7% | 20.8% | −22.3% | 66.1% |
+| NVDA | 56.6% | 0.03111 | 0.03036 | 43.7% | 6.7% | −71.6% | 217.7% |
+| JPM | 57.7% | 0.01361 | 0.01351 | 44.5% | 17.0% | −30.3% | 65.7% |
+| BAC | 50.7% | 0.01498 | 0.01483 | 48.9% | 5.2% | −34.3% | 57.2% |
+| XOM | 49.0% | 0.01269 | 0.01267 | 49.5% | 88.8% | −1.2% | 0.3% |
+| CVX | 53.9% | 0.01273 | 0.01275 | 50.6% | 39.9% | 8.7% | −6.3% |
+| JNJ | 52.5% | 0.00948 | 0.00947 | 52.3% | 94.8% | −9.8% | −13.0% |
+| KO | 52.5% | 0.00852 | 0.00851 | 51.4% | 62.6% | −0.3% | 6.6% |
+| PG | 53.6% | 0.00954 | 0.00942 | 46.4% | 0.0% | −14.2% | 13.0% |
+| WMT | 58.0% | 0.01187 | 0.01135 | 42.0% | 0.0% | −45.3% | 74.8% |
 
-| Model | RMSE | MAE | Directional accuracy | Predicts "up" on |
-|---|---|---|---|---|
-| **LSTM** (3 seeds) | 0.01365 ± 0.00002 | 0.01011 ± 0.00004 | 54.1% ± 2.1 | 85.5% ± 10.3 of days |
-| Training mean return | 0.01362 | 0.01004 | 57.1% | 100% of days |
-| Yesterday's return | 0.01856 | 0.01400 | 52.5% | 57.4% of days |
-| Moving average (20d) | 0.03755 | 0.03086 | 46.4% | 42.0% of days |
+Summary across the 13 tickers:
+- LSTM RMSE below the training-mean baseline: **1 of 13**.
+- LSTM directional accuracy above always-up: **2 of 13** (MSFT, XOM).
+- LSTM ROI above buy and hold: **3 of 13** (MSFT, CVX, JNJ).
+- Median directional accuracy: LSTM 49.7%, always-up 53.9%.
+- Median ROI: LSTM −9.8%, buy and hold 45.4%.
 
-Trading (LSTM: mean ± std over 3 seeds; 5 bps costs):
+Full numbers: [`outputs/summary_by_ticker.csv`](outputs/summary_by_ticker.csv), with one forecast table per ticker in `outputs/forecast_results_<TICKER>.csv`.
 
-| Strategy | ROI | Sharpe | Max drawdown |
+### AAPL detail (3 seeds, mean ± std)
+
+| Model | RMSE | Directional accuracy | Predicts "up" on |
 |---|---|---|---|
-| **LSTM long/short** | 20.6% ± 17.6 | 0.72 ± 0.45 | −21.6% ± 3.6 |
-| Buy & hold | 45.4% | 1.35 | −16.6% |
+| **LSTM** | 0.01365 ± 0.00001 | 53.9% ± 1.3 | 89.6% ± 5.3 of days |
+| Training mean return | 0.01362 | 57.1% | 100% of days |
+| Yesterday's return | 0.01856 | 52.5% | 57.4% of days |
+| Moving average (20d) | 0.03755 | 46.4% | 42.0% of days |
 
-Full output is in [`outputs/forecast_results.csv`](outputs/forecast_results.csv).
+Trading (5 bps costs): LSTM long/short ROI 29.4% ± 16.2, Sharpe 0.96. Buy and hold ROI 45.4%, Sharpe 1.35.
 
 ![Predicted vs actual close](outputs/price_predictions.png)
 ![Strategy equity curve vs buy and hold](outputs/strategy_equity_curve.png)
 
 ### What the results show
-- **The LSTM does not beat the training-mean baseline.** RMSE is 0.01365 against 0.01362, which is a tie within noise.
-- **Its directional accuracy is below the always-up rate.** It predicts "up" on 86% of days, so it appears to have learned AAPL's average upward drift from the training period. That bias costs it accuracy (54% vs 57%) rather than adding skill.
-- **The trading strategy loses to buy and hold.** The gap widens from mid-2024, when the stock rallied and the strategy stayed around its earlier level (see the equity curve).
-- **The test is small.** 343 days gives a standard error of about ±2.7 percentage points on directional accuracy, so the gap between 54% and 57% is not statistically meaningful. The point is that the LSTM shows no skill beyond the base rate.
+- **The LSTM generally doesn't beat simple baselines.** For most tickers, its RMSE is the same as predicting the training-mean return.
+- **Its directional accuracy is usually below the always-up rate.** On the tickers where it predicts "up" most of the time (MSFT, JNJ, XOM, AAPL), it appears to have learned a constant upward bias from the training period, which doesn't match the test-period direction for every stock. Where it predicts "down" most of the time (NVDA, BAC, JPM, WMT, PG), it ends up below 50% accuracy.
+- **Some runs collapse to a constant answer.** For PG and WMT, the LSTM predicts "down" on every day with zero spread across seeds. Its accuracy is then just the share of down days.
+- **Small wins are not evidence of skill.** On 343 days, directional accuracy has a standard error of about ±2.7 percentage points. The two tickers where the LSTM beats always-up (MSFT, XOM) are within that noise.
+- **Trading results mostly lose to buy and hold.** The strategy wins on only 3 tickers. Buy and hold made money on 11 of the 13 stocks over the test period, so the strategy was mostly trying to beat a rising market.
 
 ## Project structure
 ```
 src/
-  config.py        defaults for ticker, dates, model, costs, seeds
+  config.py        defaults for tickers, dates, model, costs, seeds
   data.py          yfinance download and validation
   indicators.py    RSI, MACD, moving averages, next-day log return
   model.py         sequences, chronological split, scaling, LSTM training
   evaluation.py    RMSE, MAE, directional accuracy, baselines
   backtest.py      long/short backtest with transaction costs
   metrics.py       ROI, Sharpe, max drawdown
-  plotting.py      saves charts to outputs/
-  main.py          runs the full pipeline
+  plotting.py      saves charts to outputs/ (single-ticker runs)
+  main.py          runs the pipeline for one or more tickers
 tests/             pytest tests for indicators, model split, and evaluation
 ```
 
@@ -79,23 +98,29 @@ source .venv/bin/activate  # Windows: .venv\Scripts\activate
 # 2) Install dependencies (add requirements-dev.txt to run tests)
 pip install -r requirements-dev.txt
 
-# 3) Run the pipeline (about 40 seconds on a CPU in testing)
+# 3) Run the pipeline on the default 13 tickers (about 9 minutes on a CPU)
 python src/main.py
 
-# Optional flags
-python src/main.py --ticker MSFT --start 2015-01-01 --end 2024-12-31 --seeds 42 43 44 --epochs 25
+# One ticker: full report plus charts (about 40 seconds)
+python src/main.py --tickers AAPL
+
+# Custom tickers and dates
+python src/main.py --tickers MSFT GOOGL --start 2015-01-01 --end 2024-12-31
 
 # 4) Run the tests
 python -m pytest
 ```
 
-Outputs written to `outputs/`: `forecast_results.csv`, `price_predictions.png`, `strategy_equity_curve.png`, `strategy_drawdown.png`.
+Outputs written to `outputs/`:
+- Multi-ticker runs: `summary_by_ticker.csv` and `forecast_results_<TICKER>.csv`.
+- Single-ticker runs: `forecast_results.csv`, `price_predictions.png`, `strategy_equity_curve.png`, `strategy_drawdown.png`.
 
 ## Limitations
-- **One stock and one test window.** Results for AAPL in 2023–2024 don't generalise to other stocks or periods. Walk-forward evaluation over several tickers is the obvious next step.
+- **One test window for all tickers.** Every ticker uses the same 2023–2024 test period, so the results don't cover other market regimes. Walk-forward evaluation over many years is the next step.
 - **Small test set.** 343 days is about 1.4 years, so directional accuracy is noisy.
+- **Large-cap US stocks only.** The 13 tickers are all large caps, so the results don't tell us about smaller stocks, other markets, or other asset classes.
 - **No transaction-level detail.** The backtest assumes fills at the close, with no slippage or market impact. The 5 bps cost is an assumption.
-- **TensorFlow is not fully deterministic.** Seeds reduce but don't eliminate run-to-run variation.
+- **Reproducibility depends on TensorFlow settings.** Before deterministic-ops mode was turned on, identical AAPL runs gave different LSTM results (ROI from 6% to 21%). The numbers above are from the deterministic version. Changing TensorFlow versions or hardware may still change them.
 - **Public data only.** Yahoo Finance data can change or be revised, and this project doesn't use fundamentals, news, or order-book data.
 
 See [CHANGELOG.md](CHANGELOG.md) for the history of changes.

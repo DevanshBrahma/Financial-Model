@@ -108,8 +108,10 @@ def train_lstm_and_predict(
     from tensorflow.keras.layers import LSTM, Dense, Dropout, Input
     from tensorflow.keras.models import Sequential
 
-    np.random.seed(seed)
-    tf.random.set_seed(seed)
+    # Seed Python, NumPy, and TensorFlow together, and ask TensorFlow for deterministic
+    # kernels. Without this, identical runs can differ noticeably on CPU.
+    tf.keras.utils.set_random_seed(seed)
+    tf.config.experimental.enable_op_determinism()
 
     X_train, y_train, X_test, _, target_scaler, split_idx = prepare_train_test_data(
         df,

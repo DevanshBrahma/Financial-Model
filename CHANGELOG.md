@@ -1,5 +1,21 @@
 # Changelog
 
+## 2026-12-18 — Multi-ticker evaluation and reproducible runs
+
+### Added
+- `--tickers` flag (default: 13 large US stocks across sectors). Each ticker is evaluated with the same split and seeds, and the results are saved to `outputs/summary_by_ticker.csv` and `outputs/forecast_results_<TICKER>.csv`.
+- A cross-ticker summary: how often the LSTM beats each baseline, and the median accuracy and ROI.
+- Ticker failures (for example, no data returned) are reported and skipped, so one bad ticker doesn't stop the run.
+
+### Fixed
+- **Reproducibility:** TensorFlow's deterministic-ops mode is now enabled and Python, NumPy, and TensorFlow are seeded together. Before this, identical AAPL runs gave LSTM ROI between 6% and 21%.
+
+### Results (13 tickers, 2023-08-21 to 2024-12-30, 343 days each)
+- LSTM RMSE below the training-mean baseline: 1 of 13.
+- LSTM directional accuracy above always-up: 2 of 13.
+- LSTM ROI above buy and hold: 3 of 13.
+- The AAPL numbers in the entry below came from runs before the determinism fix. They are superseded by the README's current AAPL figures (LSTM ROI 29.4%, directional accuracy 53.9%).
+
 ## 2026-12-18 — Methodology: return target, baselines, honest evaluation
 
 ### Changed

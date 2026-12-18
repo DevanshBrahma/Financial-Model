@@ -5,6 +5,13 @@ all refer to the same values.
 """
 
 DEFAULT_TICKER = "AAPL"
+# Large US stocks across sectors, used for the multi-ticker comparison
+DEFAULT_TICKERS = (
+    "AAPL", "MSFT", "GOOGL", "AMZN", "NVDA",  # technology
+    "JPM", "BAC",                              # banks
+    "XOM", "CVX",                              # energy
+    "JNJ", "KO", "PG", "WMT",                  # health, staples, retail
+)
 DEFAULT_START = "2018-01-01"
 DEFAULT_END = "2024-12-31"
 
